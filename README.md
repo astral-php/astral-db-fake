@@ -26,10 +26,9 @@ Pour copier des données réelles en les masquant, voir [astral-mask](https://gi
 
 ## Installation et configuration
 
-PHP 8.3+, `pdo_sqlite`, `astral-core` ^2.1. Tant que la librairie n'est pas sur Packagist, Composer l'installe depuis son dépôt GitHub :
+PHP 8.3+, `pdo_sqlite`, `astral-core` ^2.1.
 
 ```bash
-composer config repositories.dbfake vcs https://github.com/astral-php/astral-db-fake
 composer require --dev astral-php/astral-db-fake:^0.1
 ```
 
@@ -136,7 +135,7 @@ composer test
 - [x] Phase 2 : autres tables, relations, recette, graine
 - [ ] Phase 3 : MySQL
 - [x] Publication sur GitHub
-- [ ] Enregistrement sur Packagist
+- [x] Enregistrement sur Packagist
 - [ ] Phase 4 : cas limites, mesures
 
 ## Licence
