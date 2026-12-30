@@ -2,7 +2,7 @@
     "name": "astral-php/astral-db-fake",
     "description": "Remplit la base vide d'une application Astral avec des données inventées",
     "type": "library",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "license": "MIT",
     "homepage": "https://github.com/astral-php/astral-db-fake",
     "require": {

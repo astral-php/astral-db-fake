@@ -71,7 +71,7 @@ final class MysqlSchema implements Database
         $columns = [];
         foreach ($this->select(
             'SELECT TABLE_NAME AS t, COLUMN_NAME AS name, DATA_TYPE AS data_type, COLUMN_TYPE AS column_type,'
-            . ' IS_NULLABLE AS nullable, COLUMN_DEFAULT AS dflt, EXTRA AS extra'
+            . ' IS_NULLABLE AS nullable, COLUMN_DEFAULT AS dflt, EXTRA AS extra, CHARACTER_SET_NAME AS charset'
             . ' FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME, ORDINAL_POSITION',
         ) as $row) {
             $columns[$row['t']][] = $row;
@@ -113,6 +113,7 @@ final class MysqlSchema implements Database
                     generated: str_contains($extra, 'virtual generated') || str_contains($extra, 'stored generated'),
                     reference: $foreign[$name][$column] ?? null,
                     choices: self::choices((string) $row['data_type'], (string) $row['column_type']),
+                    emoji: in_array($row['charset'], [null, 'utf8mb4'], true),
                 );
             }
 
@@ -121,6 +122,14 @@ final class MysqlSchema implements Database
         ksort($tables, SORT_STRING);
 
         return $tables;
+    }
+
+    public function triggers(): array
+    {
+        return array_map(
+            static fn (array $row): array => ['table' => (string) $row['t'], 'name' => (string) $row['n']],
+            $this->select('SELECT EVENT_OBJECT_TABLE AS t, TRIGGER_NAME AS n FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ? ORDER BY 1, 2'),
+        );
     }
 
     /** @return list<array<string, mixed>> */

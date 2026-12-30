@@ -21,12 +21,12 @@ final class FakeCommand extends AbstractCommand
 
     public function getDescription(): string
     {
-        return 'Remplit les tables vides avec des données inventées (--count, --seed, --table, --dry-run)';
+        return 'Remplit les tables vides avec des données inventées (--count, --seed, --table, --edge-cases, --dry-run)';
     }
 
     protected function options(): array
     {
-        return ['count', 'seed', 'admin', 'recipe', 'table', 'dry-run'];
+        return ['count', 'seed', 'admin', 'recipe', 'table', 'dry-run', 'edge-cases'];
     }
 
     protected function handle(Options $input, Console $console): void
@@ -81,6 +81,17 @@ final class FakeCommand extends AbstractCommand
             $console->warning('À préciser dans config/db-fake.json : ' . implode(', ', $vague));
         }
 
+        foreach ($database->triggers() as $trigger) {
+            if (isset($plans[$trigger['table']])) {
+                $console->warning("Déclencheur {$trigger['name']} sur {$trigger['table']} : il peut écrire ailleurs.");
+            }
+        }
+        $edgeCases = $input->has('edge-cases');
+        $short = array_keys(array_filter($plans, static fn ($p): bool => $p->count < 5));
+        if ($edgeCases && $short !== []) {
+            $console->warning('Moins de 5 lignes, cas limites incomplets : ' . implode(', ', $short));
+        }
+
         if ($dryRun) {
             foreach ($ordered as $plan) {
                 $console->writeln("Essai à blanc : {$plan->table->name}, {$plan->count} ligne(s).");
@@ -91,7 +102,7 @@ final class FakeCommand extends AbstractCommand
 
         $password = bin2hex(random_bytes(9));
         $values = new Values($seed, $recipe->date ?? (int) strtotime(gmdate('Y-m-d') . ' 00:00:00 UTC'));
-        $written = (new Inserter($database, $values, password_hash($password, PASSWORD_DEFAULT), $admin))->insert($ordered);
+        $written = (new Inserter($database, $values, password_hash($password, PASSWORD_DEFAULT), $admin, $edgeCases))->insert($ordered);
 
         foreach ($written as $name => $rows) {
             $console->success("{$name} : {$rows} ligne(s) écrite(s).");

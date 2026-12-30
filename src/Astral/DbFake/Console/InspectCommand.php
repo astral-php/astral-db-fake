@@ -55,6 +55,9 @@ final class InspectCommand extends AbstractCommand
             }
         }
 
+        foreach ($database->triggers() as $trigger) {
+            $console->warning("Déclencheur {$trigger['name']} sur {$trigger['table']} : il peut écrire ailleurs.");
+        }
         if ($failure !== null) {
             throw $failure;
         }

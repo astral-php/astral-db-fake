@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 — 2026-12-30
+
+- Option `--edge-cases`.
+- Avertissement pour les déclencheurs.
+- E-mails jamais tronqués hors du domaine `.test`.
+- Petits entiers, `DATE`, `TIME` et `YEAR` respectés.
+
 ## 0.2.0 — 2026-12-30
 
 - MySQL : lecture du schéma (dont `ENUM`, `DECIMAL`, `JSON`), tables InnoDB exigées.

@@ -94,6 +94,44 @@ final class RelationsTest extends TestCase
         $this->assertSame($dumps[0], $dumps[1]);
     }
 
+    public function testCasLimitesPresentsSeulementSurDemande(): void
+    {
+        $this->database('CREATE TABLE t (id INTEGER PRIMARY KEY, name VARCHAR(30) NOT NULL, title VARCHAR(60) NOT NULL, body TEXT, born_on DATE NOT NULL)');
+
+        $this->assertSame(0, $this->console(['db:fake', '--count=8', '--edge-cases'])[0]);
+
+        $rows = $this->pdo()->query('SELECT name, title, body, born_on FROM t ORDER BY id')->fetchAll(PDO::FETCH_NUM);
+        $this->assertSame(30, mb_strlen($rows[1][0]));
+        $this->assertSame(60, mb_strlen($rows[1][1]));
+        $this->assertStringContainsString("d'Œuvre", $rows[2][0]);
+        $this->assertStringContainsString('🎉', $rows[3][1]);
+        $this->assertNull($rows[4][2]);
+        $this->assertSame(10, strlen($rows[0][3]));
+    }
+
+    public function testAdresseJamaisTronqueeHorsDuDomaineDeTest(): void
+    {
+        $this->database('CREATE TABLE t (id INTEGER PRIMARY KEY, email VARCHAR(14) NOT NULL UNIQUE)');
+        $this->assertSame(0, $this->console(['db:fake', '--count=30'])[0]);
+        foreach ($this->pdo()->query('SELECT email FROM t')->fetchAll(PDO::FETCH_COLUMN) as $email) {
+            $this->assertStringEndsWith('.test', $email);
+        }
+
+        $this->database('CREATE TABLE t (id INTEGER PRIMARY KEY, email VARCHAR(5) NOT NULL)', 'court');
+        $this->assertSame(3, $this->console(['db:fake'])[0]);
+        $this->assertSame(0, (int) $this->pdo('court')->query('SELECT COUNT(*) FROM t')->fetchColumn());
+    }
+
+    public function testDeclencheurAnnonce(): void
+    {
+        $this->database('CREATE TABLE t (id INTEGER PRIMARY KEY, label TEXT NOT NULL); CREATE TABLE log (id INTEGER PRIMARY KEY, label TEXT NOT NULL);
+            CREATE TRIGGER trace AFTER INSERT ON t BEGIN INSERT INTO log (label) VALUES (NEW.label); END');
+
+        $schema = \Astral\DbFake\Schema\SqliteSchema::open("{$this->app}/base.sqlite", false);
+
+        $this->assertSame([['table' => 't', 'name' => 'trace']], $schema->triggers());
+    }
+
     public function testLOrdreDesColonnesNeChangePasLesValeurs(): void
     {
         $dumps = [];

@@ -19,6 +19,9 @@ interface Database
     /** Insertion d'une ligne dont toutes les colonnes gardent leur valeur par défaut. */
     public function emptyRow(string $table): string;
 
+    /** @return list<array{table: string, name: string}> Ils peuvent écrire ailleurs pendant l'insertion. */
+    public function triggers(): array;
+
     /** @return array<string, Table> Triées par nom, de la même façon sur les deux moteurs. */
     public function tables(): array;
 }

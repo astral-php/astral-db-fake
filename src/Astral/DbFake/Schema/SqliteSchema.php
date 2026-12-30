@@ -52,6 +52,16 @@ final class SqliteSchema implements Database
     }
 
     /** @return array<string, Table> */
+    public function triggers(): array
+    {
+        $rows = $this->pdo->query("SELECT tbl_name AS t, name AS n FROM sqlite_master WHERE type = 'trigger' ORDER BY 1, 2");
+
+        return array_map(
+            static fn (array $row): array => ['table' => (string) $row['t'], 'name' => (string) $row['n']],
+            $rows->fetchAll(PDO::FETCH_ASSOC),
+        );
+    }
+
     public function tables(): array
     {
         $names = $this->pdo->query(

@@ -96,6 +96,19 @@ final class MysqlTest extends TestCase
         $this->assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM things t JOIN parts p ON p.id = t.first_part_id WHERE p.thing_id <> t.id')->fetchColumn());
     }
 
+    public function testCasLimitesEtTypesEtroits(): void
+    {
+        $this->load("CREATE TABLE t (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(40) NOT NULL, title VARCHAR(20) CHARACTER SET utf8mb3 NOT NULL,
+            body TEXT, born_on DATE NOT NULL, at_time TIME NOT NULL, season YEAR NOT NULL, price_cents SMALLINT NOT NULL)");
+
+        [$code, $output] = $this->console(['db:fake', '--count=200', '--edge-cases']);
+
+        $this->assertSame(0, $code, $output);
+        $pdo = $this->connect($this->database);
+        $this->assertSame(40, (int) $pdo->query('SELECT CHAR_LENGTH(name) FROM t WHERE id = 2')->fetchColumn());
+        $this->assertStringContainsString('🚀', (string) $pdo->query('SELECT name FROM t WHERE id = 4')->fetchColumn());
+    }
+
     public function testToutOuRienEtTableSansTransaction(): void
     {
         $this->load('CREATE TABLE a (id INT AUTO_INCREMENT PRIMARY KEY, label VARCHAR(40) NOT NULL);

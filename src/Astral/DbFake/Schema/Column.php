@@ -16,6 +16,7 @@ final class Column
         public readonly bool $generated,
         public readonly ?Reference $reference,
         public readonly array $choices = [],
+        public readonly bool $emoji = true,
     ) {
     }
 
@@ -30,6 +31,17 @@ final class Column
         return preg_match('/^DECIMAL\((\d+),(\d+)\)/', $this->type, $m) === 1
             ? 10 ** ((int) $m[1] - (int) $m[2]) - 10 ** -(int) $m[2]
             : null;
+    }
+
+    /** Plus grande valeur des petits types entiers de MySQL. */
+    public function maxInteger(): ?int
+    {
+        return match (true) {
+            str_starts_with($this->type, 'TINYINT') => 127,
+            str_starts_with($this->type, 'SMALLINT') => 32767,
+            str_starts_with($this->type, 'MEDIUMINT') => 8388607,
+            default => null,
+        };
     }
 
     /** Longueur maximale déclarée, par exemple VARCHAR(100). */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Astral\DbFake\Generate;
 
 use Astral\DbFake\Plan\Kind;
+use Astral\DbFake\Refusal;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 
@@ -49,7 +50,7 @@ final class Values
     {
         $value = match ($kind) {
             Kind::Name => $this->pick(self::FIRST) . ' ' . $this->pick(self::LAST),
-            Kind::Email => "compte{$row}." . bin2hex($this->random->getBytes(3)) . '@example.test',
+            Kind::Email => $this->email($row, $maxLength),
             Kind::Date => gmdate('Y-m-d H:i:s', $this->reference - $this->between(0, 365 * 86400)),
             Kind::Title => ucfirst($this->words(3)),
             Kind::Text => ucfirst($this->words(5)),
@@ -68,6 +69,21 @@ final class Values
         };
 
         return $maxLength !== null && is_string($value) ? mb_substr($value, 0, $maxLength) : $value;
+    }
+
+    /** Jamais tronquée : une adresse coupée pourrait sortir du domaine réservé « .test ». */
+    private function email(int $row, ?int $maxLength): string
+    {
+        $email = "compte{$row}." . bin2hex($this->random->getBytes(3)) . '@example.test';
+        if ($maxLength === null || strlen($email) <= $maxLength) {
+            return $email;
+        }
+        $short = "c{$row}@x.test";
+
+        return strlen($short) <= $maxLength ? $short : throw new Refusal(
+            "Colonne d'e-mail trop courte ({$maxLength} caractères).",
+            Refusal::UNFILLABLE,
+        );
     }
 
     private function slug(string $text, int $row, ?int $maxLength): string

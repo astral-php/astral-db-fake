@@ -7,6 +7,8 @@ namespace Astral\DbFake\Write;
 use Astral\DbFake\Generate\Values;
 use Astral\DbFake\Plan\Kind;
 use Astral\DbFake\Plan\TablePlan;
+use Astral\DbFake\Refusal;
+use Astral\DbFake\Schema\Column;
 use Astral\DbFake\Schema\Database;
 use Astral\DbFake\Schema\Table;
 use PDO;
@@ -24,6 +26,7 @@ final class Inserter
         private readonly Values $values,
         private readonly string $passwordHash,
         private readonly string $adminEmail,
+        private readonly bool $edgeCases = false,
     ) {
         $this->pdo = $database->pdo();
     }
@@ -143,14 +146,69 @@ final class Inserter
                 Kind::Fixed => $column->fixed,
                 Kind::Choice => $this->values->weighted($column->choices),
                 Kind::Reference => $this->target($column->reference->table, $column->reference->column, $plan->table->name),
-                Kind::Email => $admin ? $this->adminEmail : $this->values->value($column->kind, $row, $definition->maxLength()),
+                Kind::Email => $admin ? $this->admin($definition) : $this->values->value($column->kind, $row, $definition->maxLength()),
                 Kind::Slug => $this->values->value($column->kind, $row, $definition->maxLength(), $data['title'] ?? $data['name'] ?? null),
                 Kind::Decimal => min($this->values->value($column->kind, $row, null), $definition->maxDecimal() ?? PHP_FLOAT_MAX),
                 default => $this->values->value($column->kind, $row, $definition->maxLength()),
             };
+            $data[$name] = $this->fit($column->kind, $definition, $data[$name]);
+            if ($this->edgeCases) {
+                $data[$name] = $this->edge($column->kind, $definition, $row, $data[$name]);
+            }
         }
 
         return $data;
+    }
+
+    private function admin(Column $column): string
+    {
+        $max = $column->maxLength();
+
+        return $max === null || strlen($this->adminEmail) <= $max ? $this->adminEmail : throw new Refusal(
+            "--admin dépasse les {$max} caractères de la colonne {$column->name}.",
+            Refusal::UNFILLABLE,
+        );
+    }
+
+    /** Ramène une valeur inventée à ce que le type accepte. */
+    private function fit(Kind $kind, Column $column, mixed $value): mixed
+    {
+        if (is_int($value) && in_array($kind, [Kind::Integer, Kind::Amount], true)) {
+            return min($value, $column->maxInteger() ?? $value);
+        }
+        if ($kind === Kind::Date && preg_match('/^(DATE|TIME|YEAR)(?![A-Z])/', strtoupper($column->type), $m) === 1) {
+            return match ($m[1]) {
+                'DATE' => substr((string) $value, 0, 10),
+                'TIME' => substr((string) $value, 11),
+                'YEAR' => substr((string) $value, 0, 4),
+            };
+        }
+
+        return $value;
+    }
+
+    /**
+     * Cas limites, à des lignes fixes pour que chacun existe : 2 longueur maximale,
+     * 3 accents et apostrophes, 4 emojis, 5 NULL. La ligne 1 reste ordinaire.
+     */
+    private function edge(Kind $kind, Column $column, int $row, mixed $value): mixed
+    {
+        if ($row === 5 && $column->nullable && !in_array($kind, [Kind::Password, Kind::Email, Kind::Fixed, Kind::Choice], true)) {
+            return null;
+        }
+        if (!in_array($kind, [Kind::Name, Kind::Title, Kind::Text, Kind::Paragraph, Kind::Street, Kind::City], true)) {
+            return $value;
+        }
+
+        $max = $column->maxLength();
+        $text = match ($row) {
+            2 => mb_str_pad('', min($max ?? 1000, 10000), 'Longueur maximale '),
+            3 => 'Éléonore d\'Œuvre — « à ç ù » "guillemets"',
+            4 => $column->emoji ? 'Été 🎉🚀 émojis' : null,
+            default => null,
+        };
+
+        return $text === null ? $value : ($max === null ? $text : mb_substr($text, 0, $max));
     }
 
     private function target(string $table, string $column, string $from): mixed

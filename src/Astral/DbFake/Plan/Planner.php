@@ -168,7 +168,7 @@ final class Planner
         if (str_contains($name, 'password')) {
             return new ColumnPlan(Kind::Password);
         }
-        if (str_ends_with($name, '_at') || str_contains($type, 'DATE') || str_contains($type, 'TIME')) {
+        if (str_ends_with($name, '_at') || preg_match('/DATE|TIME|YEAR/', $type) === 1) {
             // « remboursé le », « expédié le » : une date dirait que l'événement a eu lieu.
             $usual = preg_match('/^(created|updated|published|email_verified|executed|last_post)_at$/', $name) === 1;
 
