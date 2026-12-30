@@ -94,6 +94,21 @@ final class RelationsTest extends TestCase
         $this->assertSame($dumps[0], $dumps[1]);
     }
 
+    public function testLOrdreDesColonnesNeChangePasLesValeurs(): void
+    {
+        $dumps = [];
+        foreach ([
+            'un' => 'CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT NOT NULL, title TEXT NOT NULL, slug TEXT NOT NULL, weight INTEGER NOT NULL, refund_reason TEXT NOT NULL DEFAULT \'\')',
+            'deux' => 'CREATE TABLE t (id INTEGER PRIMARY KEY, refund_reason TEXT NOT NULL, weight INTEGER NOT NULL, slug TEXT NOT NULL, title TEXT NOT NULL, name TEXT NOT NULL)',
+        ] as $base => $sql) {
+            $this->database($sql, $base);
+            $this->assertSame(0, $this->console(['db:fake', '--count=8', '--seed=9'])[0]);
+            $dumps[] = $this->pdo($base)->query('SELECT name, title, slug, weight, refund_reason FROM t ORDER BY id')->fetchAll(PDO::FETCH_NUM);
+        }
+
+        $this->assertSame($dumps[0], $dumps[1]);
+    }
+
     public function testTableDeLiaisonPlafonneeAuxCombinaisons(): void
     {
         $this->database('CREATE TABLE a (id INTEGER PRIMARY KEY); CREATE TABLE b (id INTEGER PRIMARY KEY);

@@ -7,6 +7,9 @@ namespace Astral\DbFake\Console;
 use Astral\DbFake\Plan\Planner;
 use Astral\DbFake\Recipe\Recipe;
 use Astral\DbFake\Refusal;
+use Astral\DbFake\Schema\Database;
+use Astral\DbFake\Schema\MysqlSchema;
+use Astral\DbFake\Schema\SqliteSchema;
 use Astral\DbFake\Schema\Table;
 use Core\Console\CommandInterface;
 use Core\Console\Console;
@@ -69,7 +72,7 @@ abstract class AbstractCommand implements CommandInterface
     }
 
     /** Base déclarée par l'application, dans config/database.php. */
-    protected function databasePath(): string
+    protected function database(bool $write): Database
     {
         $file = $this->basePath . '/config/database.php';
         $config = is_file($file) ? require $file : null;
@@ -77,10 +80,11 @@ abstract class AbstractCommand implements CommandInterface
         if (!is_array($config) || !isset($config['driver'], $config['database'])) {
             throw new Refusal('config/database.php introuvable ou incomplet.');
         }
-        if ($config['driver'] !== 'sqlite') {
-            throw new Refusal('Seul SQLite est pris en charge pour l\'instant (MySQL : phase 3).');
-        }
 
-        return (string) $config['database'];
+        return match ($config['driver']) {
+            'sqlite' => SqliteSchema::open((string) $config['database'], $write),
+            'mysql' => MysqlSchema::open($config),
+            default => throw new Refusal('Seuls SQLite et MySQL sont pris en charge.'),
+        };
     }
 }

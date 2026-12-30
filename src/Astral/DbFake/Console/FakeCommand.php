@@ -8,11 +8,10 @@ use Astral\DbFake\Generate\Values;
 use Astral\DbFake\Guard\Environment;
 use Astral\DbFake\Plan\Kind;
 use Astral\DbFake\Refusal;
-use Astral\DbFake\Schema\SqliteSchema;
 use Astral\DbFake\Write\Inserter;
 use Core\Console\Console;
 
-/** db:fake — remplit les tables vides d'une base SQLite. */
+/** db:fake — remplit les tables vides d'une base SQLite ou MySQL. */
 final class FakeCommand extends AbstractCommand
 {
     public function getName(): string
@@ -42,10 +41,9 @@ final class FakeCommand extends AbstractCommand
         $dryRun = $input->has('dry-run');
 
         Environment::assertDevelopment();
-        $path = $this->databasePath();
-        $console->writeln("Base : SQLite {$path}");
-        $pdo = SqliteSchema::open($path, !$dryRun);
-        $schema = SqliteSchema::read($pdo);
+        $database = $this->database(!$dryRun);
+        $console->writeln('Base : ' . $database->label());
+        $schema = $database->tables();
         $recipe = $this->recipe($input);
         $planner = $this->planner($schema, $recipe);
 
@@ -58,7 +56,7 @@ final class FakeCommand extends AbstractCommand
         $plans = [];
         $filled = [];
         foreach ($schema as $name => $table) {
-            $filled[$name] = !Inserter::isEmpty($pdo, $name);
+            $filled[$name] = !Inserter::isEmpty($database, $name);
             if ($planner->skipped($name) || ($wanted !== [] && !in_array($name, $wanted, true))) {
                 continue;
             }
@@ -71,6 +69,11 @@ final class FakeCommand extends AbstractCommand
 
         if ($plans === []) {
             throw new Refusal('Aucune table vide à remplir : rien n\'a été écrit.');
+        }
+        // Sans transaction, « tout ou rien » ne serait pas tenu.
+        $unsafe = array_keys(array_filter($plans, static fn ($p): bool => !$p->table->transactional));
+        if ($unsafe !== []) {
+            throw new Refusal('Tables sans transaction (moteur autre qu\'InnoDB) : ' . implode(', ', $unsafe));
         }
         $ordered = $planner->order($plans, $filled);
         $vague = array_merge(...array_values(array_map(static fn ($p): array => $p->vague, $plans)));
@@ -88,7 +91,7 @@ final class FakeCommand extends AbstractCommand
 
         $password = bin2hex(random_bytes(9));
         $values = new Values($seed, $recipe->date ?? (int) strtotime(gmdate('Y-m-d') . ' 00:00:00 UTC'));
-        $written = (new Inserter($pdo, $values, password_hash($password, PASSWORD_DEFAULT), $admin))->insert($ordered);
+        $written = (new Inserter($database, $values, password_hash($password, PASSWORD_DEFAULT), $admin))->insert($ordered);
 
         foreach ($written as $name => $rows) {
             $console->success("{$name} : {$rows} ligne(s) écrite(s).");

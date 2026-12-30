@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Astral\DbFake\Console;
 
 use Astral\DbFake\Refusal;
-use Astral\DbFake\Schema\SqliteSchema;
 use Core\Console\Console;
 
 /** db:fake:inspect — lecture seule : montre ce qui serait généré. */
@@ -28,9 +27,9 @@ final class InspectCommand extends AbstractCommand
 
     protected function handle(Options $input, Console $console): void
     {
-        $path = $this->databasePath();
-        $console->writeln("Base : SQLite {$path}");
-        $schema = SqliteSchema::read(SqliteSchema::open($path, false));
+        $database = $this->database(false);
+        $console->writeln('Base : ' . $database->label());
+        $schema = $database->tables();
         $planner = $this->planner($schema, $this->recipe($input));
         $failure = null;
 

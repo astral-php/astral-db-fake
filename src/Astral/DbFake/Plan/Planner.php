@@ -38,7 +38,7 @@ final class Planner
                 ? $this->guess($table, $column)
                 : $this->fromRecipe($table, $column, $rule);
 
-            if ($rule === null && !$column->hasDefault() && preg_match('/^(status|state|type|action|kind)$|_(status|type)$/i', $column->name) === 1) {
+            if ($rule === null && !$column->hasDefault() && $column->choices === [] && preg_match('/^(status|state|type|action|kind)$|_(status|type)$/i', $column->name) === 1) {
                 $vague[] = "{$table->name}.{$column->name}";
             }
         }
@@ -153,6 +153,15 @@ final class Planner
         if ($reference !== null) {
             return new ColumnPlan(Kind::Reference, $reference);
         }
+        if ($column->choices !== [] && $name !== 'role') {
+            // Une valeur par défaut reste préférable à un tirage au sort.
+            return $column->hasDefault() && !$optional
+                ? new ColumnPlan(Kind::Skip)
+                : new ColumnPlan(Kind::Choice, choices: array_map(static fn (string $v): array => [$v, 1], $column->choices));
+        }
+        if (str_contains($type, 'JSON')) {
+            return new ColumnPlan($column->nullable ? Kind::Null : Kind::Fixed, fixed: '{}');
+        }
         if ($name === 'role') {
             return new ColumnPlan($table->name === 'users' ? Kind::Role : Kind::Skip);
         }
@@ -173,6 +182,13 @@ final class Planner
         }
         if (str_ends_with($name, '_id') && !$integer) {
             return new ColumnPlan($column->nullable ? Kind::Null : ($column->hasDefault() ? Kind::Skip : Kind::External));
+        }
+
+        // Motif d'un remboursement ou d'un refus : vide tant que l'événement n'a pas eu lieu.
+        // (MySQL interdit une valeur par défaut sur TEXT, là où SQLite a « '' ».)
+        if (preg_match('/(refund|reject|cancel)\w*_(reason|note)$/', $name) === 1) {
+            return $column->hasDefault() ? new ColumnPlan(Kind::Skip)
+                : new ColumnPlan($column->nullable ? Kind::Null : Kind::Fixed, fixed: '');
         }
 
         $content = preg_match('/^(body|content|excerpt|description|message)$/', $name) === 1;

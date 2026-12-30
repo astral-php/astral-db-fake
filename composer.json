@@ -2,7 +2,7 @@
     "name": "astral-php/astral-db-fake",
     "description": "Remplit la base vide d'une application Astral avec des données inventées",
     "type": "library",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "license": "MIT",
     "homepage": "https://github.com/astral-php/astral-db-fake",
     "require": {
@@ -10,6 +10,9 @@
         "astral-php/astral-core": "^2.1",
         "ext-pdo": "*",
         "ext-pdo_sqlite": "*"
+    },
+    "suggest": {
+        "ext-pdo_mysql": "Requis pour les bases MySQL"
     },
     "require-dev": { "phpunit/phpunit": "^10.5 || ^11.0" },
     "autoload": { "psr-4": { "Astral\\DbFake\\": "src/Astral/DbFake/" } },

@@ -7,7 +7,8 @@ namespace Astral\DbFake\Write;
 use Astral\DbFake\Generate\Values;
 use Astral\DbFake\Plan\Kind;
 use Astral\DbFake\Plan\TablePlan;
-use Astral\DbFake\Schema\SqliteSchema;
+use Astral\DbFake\Schema\Database;
+use Astral\DbFake\Schema\Table;
 use PDO;
 
 /** Insère toutes les tables dans une seule transaction : tout ou rien. */
@@ -16,17 +17,20 @@ final class Inserter
     /** @var array<string, list<mixed>> Valeurs visables par une relation, lues une fois par table remplie */
     private array $targets = [];
 
+    private readonly PDO $pdo;
+
     public function __construct(
-        private readonly PDO $pdo,
+        private readonly Database $database,
         private readonly Values $values,
         private readonly string $passwordHash,
         private readonly string $adminEmail,
     ) {
+        $this->pdo = $database->pdo();
     }
 
-    public static function isEmpty(PDO $pdo, string $table): bool
+    public static function isEmpty(Database $database, string $table): bool
     {
-        return (int) $pdo->query('SELECT EXISTS (SELECT 1 FROM ' . SqliteSchema::quote($table) . ')')->fetchColumn() === 0;
+        return (int) $database->pdo()->query('SELECT EXISTS (SELECT 1 FROM ' . $database->quote($table) . ')')->fetchColumn() === 0;
     }
 
     /**
@@ -40,7 +44,7 @@ final class Inserter
 
         try {
             foreach ($plans as $plan) {
-                if (!self::isEmpty($this->pdo, $plan->table->name)) {
+                if (!self::isEmpty($this->database, $plan->table->name)) {
                     throw new \RuntimeException('Table remplie entre-temps.');
                 }
                 $written[$plan->table->name] = $this->table($plan);
@@ -86,11 +90,11 @@ final class Inserter
                     $seen[$i][$key] = true;
                 }
 
-                $names = implode(', ', array_map(SqliteSchema::quote(...), array_keys($data)));
+                $names = implode(', ', array_map($this->database->quote(...), array_keys($data)));
                 $marks = implode(', ', array_fill(0, count($data), '?'));
                 $sql = $data === []
-                    ? 'INSERT INTO ' . SqliteSchema::quote($table->name) . ' DEFAULT VALUES'
-                    : 'INSERT INTO ' . SqliteSchema::quote($table->name) . " ({$names}) VALUES ({$marks})";
+                    ? $this->database->emptyRow($table->name)
+                    : 'INSERT INTO ' . $this->database->quote($table->name) . " ({$names}) VALUES ({$marks})";
                 ($statements[$sql] ??= $this->pdo->prepare($sql))->execute(array_values($data));
                 $written++;
                 break;
@@ -107,7 +111,12 @@ final class Inserter
             && $plan->table->name === 'users';
         $data = [];
 
-        foreach ($plan->columns as $name => $column) {
+        // Tirage par ordre alphabétique : les mêmes valeurs quel que soit l'ordre des colonnes
+        // (il diffère parfois entre SQLite et MySQL). « slug » vient après le titre dont il dérive.
+        $columns = $plan->columns;
+        uksort($columns, static fn (string $a, string $b): int => [$a === 'slug', $a] <=> [$b === 'slug', $b]);
+
+        foreach ($columns as $name => $column) {
             $definition = $plan->table->column($name);
 
             if ($admin && $name === 'role') {
@@ -136,6 +145,7 @@ final class Inserter
                 Kind::Reference => $this->target($column->reference->table, $column->reference->column, $plan->table->name),
                 Kind::Email => $admin ? $this->adminEmail : $this->values->value($column->kind, $row, $definition->maxLength()),
                 Kind::Slug => $this->values->value($column->kind, $row, $definition->maxLength(), $data['title'] ?? $data['name'] ?? null),
+                Kind::Decimal => min($this->values->value($column->kind, $row, null), $definition->maxDecimal() ?? PHP_FLOAT_MAX),
                 default => $this->values->value($column->kind, $row, $definition->maxLength()),
             };
         }
@@ -151,8 +161,8 @@ final class Inserter
         }
 
         $values = $this->targets["{$table}.{$column}"] ??= $this->pdo->query(
-            'SELECT ' . SqliteSchema::quote($column) . ' FROM ' . SqliteSchema::quote($table)
-            . ' ORDER BY ' . SqliteSchema::quote($column),
+            'SELECT ' . $this->database->quote($column) . ' FROM ' . $this->database->quote($table)
+            . ' ORDER BY ' . $this->database->quote($column),
         )->fetchAll(PDO::FETCH_COLUMN);
 
         return $values === [] ? null : $values[$this->values->between(0, count($values) - 1)];
@@ -166,10 +176,10 @@ final class Inserter
             return;
         }
 
-        $child = SqliteSchema::quote($column->reference->table);
-        $key = SqliteSchema::quote($column->reference->column);
+        $child = $this->database->quote($column->reference->table);
+        $key = $this->database->quote($column->reference->column);
         $back = null;
-        foreach (SqliteSchema::read($this->pdo)[$column->reference->table]->columns as $candidate) {
+        foreach ($this->database->tables()[$column->reference->table]->columns as $candidate) {
             // La relation retour est déclarée, ou porte le nom usuel (topic_id pour topics).
             if ($candidate->reference?->table === $plan->table->name
                 || $candidate->name === rtrim($plan->table->name, 's') . '_id') {
@@ -181,10 +191,10 @@ final class Inserter
             return;
         }
 
-        $parent = SqliteSchema::quote($plan->table->name);
+        $parent = $this->database->quote($plan->table->name);
         $this->pdo->exec(
-            "UPDATE {$parent} SET " . SqliteSchema::quote($name) . " = (SELECT MIN({$key}) FROM {$child}"
-            . " WHERE {$child}." . SqliteSchema::quote($back) . " = {$parent}.\"id\")",
+            "UPDATE {$parent} SET " . $this->database->quote($name) . " = (SELECT MIN({$key}) FROM {$child}"
+            . " WHERE {$child}." . $this->database->quote($back) . " = {$parent}." . $this->database->quote('id') . ')',
         );
     }
 }

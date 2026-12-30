@@ -1,7 +1,7 @@
 # astral-db-fake
 
 [![PHP](https://img.shields.io/badge/PHP-8.3%2B-777BB4?logo=php&logoColor=white)](https://www.php.net)
-[![Version](https://img.shields.io/badge/version-0.1.0-blue)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.2.0-blue)](./CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 [![Tests](https://img.shields.io/badge/tests-PHPUnit-9933CC)](./phpunit.xml)
 
@@ -9,7 +9,7 @@
 
 **astral-db-fake** remplit la base **vide** d'une application [Astral PHP](https://github.com/astral-php/astral) avec des données inventées, pour essayer, démontrer ou tester la pagination.
 
-**État : 0.1.0, SQLite seulement ; MySQL et cas limites restent à faire.**
+**État : 0.2.0, SQLite et MySQL ; les cas limites restent à faire.**
 
 Pour copier des données réelles en les masquant, voir [astral-mask](https://github.com/astral-php/astral-mask).
 
@@ -21,15 +21,15 @@ Pour copier des données réelles en les masquant, voir [astral-mask](https://gi
 - Unicité, longueurs et nullabilité respectées.
 - Recette `config/db-fake.json` et graine reproductible.
 - Files de travaux, sessions, jetons de connexion et `migrations` ignorés.
-- SQLite seulement.
+- SQLite et MySQL (testé en 8.4.3).
 - Refus hors développement (`APP_ENV`) ou si la table n'est pas vide ; une seule transaction.
 
 ## Installation et configuration
 
-PHP 8.3+, `pdo_sqlite`, `astral-core` ^2.1.
+PHP 8.3+, `pdo_sqlite` (`pdo_mysql` pour MySQL), `astral-core` ^2.1.
 
 ```bash
-composer require --dev astral-php/astral-db-fake:^0.1
+composer require --dev astral-php/astral-db-fake:^0.2
 ```
 
 Dans `config/console.php` :
@@ -53,7 +53,7 @@ if (class_exists(\Astral\DbFake\Console\FakeCommand::class)) {
 }
 ```
 
-La base vient de `config/database.php`.
+La base vient de `config/database.php` : après un passage en MySQL, lancer `migrate`, puis la même commande.
 
 ## Exemples d'utilisation
 
@@ -120,7 +120,8 @@ Un schéma ne dit pas tout : les statuts possibles, par exemple. `db:fake:inspec
 - Aucune règle métier : un total de commande ne correspond pas à ses lignes.
 - Une table déjà remplie (par une migration) est laissée intacte.
 - Les colonnes qui ont une valeur par défaut la gardent : sans recette, les articles du blog restent en brouillon.
-- MySQL n'est pas pris en charge.
+- MySQL : les tables doivent être en InnoDB ; MariaDB n'est pas testé.
+- Avec la même graine, SQLite et MySQL reçoivent les mêmes valeurs si les migrations créent les mêmes colonnes avec les mêmes valeurs par défaut.
 
 ## Tests
 
@@ -129,11 +130,13 @@ composer install
 composer test
 ```
 
+Les tests MySQL créent puis suppriment des bases `dbfake_test_…` sur le serveur local (variables `DBFAKE_MYSQL_HOST`, `_PORT`, `_USER`, `_PASSWORD`) ; ils sont ignorés s'il est absent.
+
 ## Feuille de route
 
 - [x] Phase 1 : garde-fous, SQLite, comptes
 - [x] Phase 2 : autres tables, relations, recette, graine
-- [ ] Phase 3 : MySQL
+- [x] Phase 3 : MySQL
 - [x] Publication sur GitHub
 - [x] Enregistrement sur Packagist
 - [ ] Phase 4 : cas limites, mesures

@@ -7,9 +7,28 @@ namespace Astral\DbFake\Schema;
 use Astral\DbFake\Refusal;
 use PDO;
 
-final class SqliteSchema
+final class SqliteSchema implements Database
 {
-    public static function open(string $path, bool $write): PDO
+    private function __construct(private readonly PDO $pdo, private readonly string $path)
+    {
+    }
+
+    public function pdo(): PDO
+    {
+        return $this->pdo;
+    }
+
+    public function label(): string
+    {
+        return "SQLite {$this->path}";
+    }
+
+    public function emptyRow(string $table): string
+    {
+        return 'INSERT INTO ' . $this->quote($table) . ' DEFAULT VALUES';
+    }
+
+    public static function open(string $path, bool $write): self
     {
         if (!is_file($path) || file_get_contents($path, length: 16) !== "SQLite format 3\0") {
             throw new Refusal("Base SQLite introuvable (lancer d'abord « migrate ») : {$path}");
@@ -24,25 +43,27 @@ final class SqliteSchema
             $pdo->exec('PRAGMA foreign_keys = ON');
         }
 
-        return $pdo;
+        return new self($pdo, $path);
     }
 
-    public static function quote(string $identifier): string
+    public function quote(string $identifier): string
     {
         return '"' . str_replace('"', '""', $identifier) . '"';
     }
 
     /** @return array<string, Table> */
-    public static function read(PDO $pdo): array
+    public function tables(): array
     {
-        $names = $pdo->query(
+        $names = $this->pdo->query(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND substr(name, 1, 7) <> 'sqlite_' ORDER BY name",
         )->fetchAll(PDO::FETCH_COLUMN);
         $tables = [];
 
         foreach ($names as $name) {
-            $tables[(string) $name] = self::table($pdo, (string) $name);
+            $tables[(string) $name] = self::table($this->pdo, (string) $name);
         }
+
+        ksort($tables, SORT_STRING);
 
         return $tables;
     }

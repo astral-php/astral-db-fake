@@ -14,6 +14,7 @@ final class Table
         public readonly string $name,
         public readonly array $columns,
         public readonly array $unique = [],
+        public readonly bool $transactional = true,
     ) {
     }
 
